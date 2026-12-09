@@ -53,11 +53,11 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
                         tabPanel("Input indexes",
                                  value="inputIndexes",
                                  p(textOutput("textIndex")),
-                                 dataTableOutput("inputIndex"),
+                                 DT::dataTableOutput("inputIndex"),
                                  p(textOutput("textIndex2")),
-                                 dataTableOutput("inputIndex2"),
+                                 DT::dataTableOutput("inputIndex2"),
                                  p(textOutput("textPairingTable")),
-                                 dataTableOutput("pairingTable")),
+                                 DT::dataTableOutput("pairingTable")),
                         
                         # 2nd panel: results
                         tabPanel("Proposed flowcell design",
@@ -65,7 +65,7 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
                                  shinyjs::hidden(div(
                                    id="proposedSolution",
                                    p(textOutput("textDescribingSolution")),
-                                   dataTableOutput("solution"),
+                                   DT::dataTableOutput("solution"),
                                    br(""),
                                    uiOutput("downloadButton")
                                  ))

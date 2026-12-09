@@ -68,6 +68,7 @@ Illumina has developed three types of chemistry: the four-channels for the HiSeq
 
 * Version 1.0.1: update of the user interface with *shinyjs*
 * Version 1.0.2: deal with the new Illumina unique dual-indexes (UDI)
+* Version 1.0.3: fix the shiny application which was unable to find a solution with single-indexing (missing "i7 and i5 pairing" checkbox read as NULL under shiny >= 1.15)
 
 ## About checkMyIndex
 

@@ -1,7 +1,7 @@
 # this file contains the functions used in both the "checkMyIndex" script and shiny application
 library(parallel)
 
-checkMyIndexVersion <- "1.0.2"
+checkMyIndexVersion <- "1.0.3"
 
 readIndexesFile <- function(file){
   index <- tryCatch({read.table(file, header=FALSE, sep="\t", stringsAsFactors=FALSE, col.names=c("id","sequence"))},

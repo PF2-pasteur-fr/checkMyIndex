@@ -65,7 +65,9 @@ shinyServer(function(input, output, session) {
   })
   output$indexUploaded <- reactive({!is.null(inputIndex())})
   outputOptions(output, "indexUploaded", suspendWhenHidden=FALSE)
-  output$inputIndex <- renderDataTable({inputIndex()}, options=list(paging=FALSE, searching=FALSE, info=FALSE))
+  output$inputIndex <- DT::renderDataTable({
+    inputIndex()
+    }, options=list(paging=FALSE, searching=FALSE, info=FALSE), rownames=FALSE)
   output$textIndex <- renderText({tryCatch({
     index <- inputIndex()
     if (is.null(index)){
@@ -98,7 +100,9 @@ shinyServer(function(input, output, session) {
   })
   output$indexUploaded2 <- reactive({!is.null(inputIndex2())})
   outputOptions(output, "indexUploaded2", suspendWhenHidden=FALSE)
-  output$inputIndex2 <- renderDataTable({inputIndex2()}, options=list(paging=FALSE, searching=FALSE, info=FALSE))
+  output$inputIndex2 <- DT::renderDataTable({
+    inputIndex2()
+    }, options=list(paging=FALSE, searching=FALSE, info=FALSE), rownames=FALSE)
   output$textIndex2 <- renderText({tryCatch({
     index2 <- inputIndex2()
     if (is.null(index2)){
@@ -119,23 +123,23 @@ shinyServer(function(input, output, session) {
   output$textPairingTable <- renderText({tryCatch({
     index <- inputIndex()
     index2 <- inputIndex2()
-    if (is.null(index) | is.null(index2) || !input$i7i5pairing){
+    if (is.null(index) | is.null(index2) || !isTRUE(input$i7i5pairing)){
       ""
     } else{
       "The table below shows the pairing between the i7 and i5 input indexes."
     }
   }, error = function(e) NULL)})
-  output$pairingTable <- renderDataTable({
+  output$pairingTable <- DT::renderDataTable({
     index <- inputIndex()
     index2 <- inputIndex2()
-    if (is.null(index) | is.null(index2) || !input$i7i5pairing){
+    if (is.null(index) | is.null(index2) || !isTRUE(input$i7i5pairing)){
       return(NULL)
     } else{
       out <- cbind(index[, 1:2], index2[, 1:2])
       names(out) <- paste(names(out), c("i7", "i7", "i5", "i5"), sep=".")
       return(out)
     }
-  }, options=list(paging=FALSE, searching=FALSE, info=FALSE))
+  }, options=list(paging=FALSE, searching=FALSE, info=FALSE), rownames=FALSE)
   
   # propose both the possible nb samples and multiplexing rates according to the input list of indexes
   output$nbSamples <- renderUI({
@@ -148,7 +152,7 @@ shinyServer(function(input, output, session) {
       if (is.null(index2)){
         nbSamples <- nr
       } else{
-        if (input$i7i5pairing){
+        if (isTRUE(input$i7i5pairing)){
           nbSamples <- ifelse(input$chemistry == "2",
                               sum(substr(index$sequence, 1, 2) != "GG" & substr(index2$sequence, 1, 2) != "GG"),
                               nr)
@@ -188,8 +192,8 @@ shinyServer(function(input, output, session) {
     index <- inputIndex()
     return(generateListOfIndexesCombinations(index = index[, -4],
                                              nbSamplesPerLane = as.numeric(input$multiplexingRate),
-                                             completeLane = input$completeLane,
-                                             selectCompIndexes = input$selectCompIndexes,
+                                             completeLane = isTRUE(input$completeLane),
+                                             selectCompIndexes = isTRUE(input$selectCompIndexes),
                                              chemistry = input$chemistry))
   })
   generateList2 <- reactive({
@@ -199,8 +203,8 @@ shinyServer(function(input, output, session) {
     } else{
       return(generateListOfIndexesCombinations(index = index2[, -4],
                                                nbSamplesPerLane = as.numeric(input$multiplexingRate),
-                                               completeLane = input$completeLane,
-                                               selectCompIndexes = input$selectCompIndexes,
+                                               completeLane = isTRUE(input$completeLane),
+                                               selectCompIndexes = isTRUE(input$selectCompIndexes),
                                                chemistry = input$chemistry))
     }
   })
@@ -221,8 +225,8 @@ shinyServer(function(input, output, session) {
       index <- cbind(index[, -4], index2[, -4])
       return(generateListOfIndexesCombinations(index = index,
                                                nbSamplesPerLane = as.numeric(input$multiplexingRate),
-                                               completeLane = input$completeLane,
-                                               selectCompIndexes = input$selectCompIndexes,
+                                               completeLane = isTRUE(input$completeLane),
+                                               selectCompIndexes = isTRUE(input$selectCompIndexes),
                                                chemistry = input$chemistry))
     }
   })
@@ -254,7 +258,7 @@ shinyServer(function(input, output, session) {
           indexesList <- generateList()
           indexesList2 <- NULL
         } else{
-          if (input$i7i5pairing){
+          if (isTRUE(input$i7i5pairing)){
             # come back to a kind of single-indexing
             if (input$chemistry == "2"){
               mask <- which(substr(index$sequence, 1, 2) == "GG" | substr(index2$sequence, 1, 2) == "GG")
@@ -281,19 +285,19 @@ shinyServer(function(input, output, session) {
                                  multiplexingRate = as.numeric(input$multiplexingRate),
                                  unicityConstraint = ifelse(is.null(inputIndex2()), input$unicityConstraint, "none"),
                                  nbMaxTrials = as.numeric(input$nbMaxTrials),
-                                 completeLane = input$completeLane,
-                                 selectCompIndexes = input$selectCompIndexes,
+                                 completeLane = isTRUE(input$completeLane),
+                                 selectCompIndexes = isTRUE(input$selectCompIndexes),
                                  chemistry = input$chemistry,
-                                 i7i5pairing = input$i7i5pairing)
+                                 i7i5pairing = isTRUE(input$i7i5pairing))
       }, message="R is looking for a solution...", max=0)
       shinyjs::show("proposedSolution")
       shinyjs::show("visualization")
       return(solution)
     }
   })
-  output$solution <- renderDataTable({
+  output$solution <- DT::renderDataTable({
     tryCatch({displaySolution()}, error = function(e) NULL)
-  }, options=list(paging=FALSE, searching=FALSE, info=FALSE))
+  }, options=list(paging=FALSE, searching=FALSE, info=FALSE), rownames=FALSE)
   
   # text describing the heatmap
   output$textDescribingHeatmap <- renderText({
