@@ -3,9 +3,11 @@ options(bitmapType="cairo")
 
 # this file contains the functions used in both the "checkMyIndex" script and shiny application
 # parallel is used by generateListOfIndexesCombinations() (see NB_COMBINATIONS_PARALLEL_THRESHOLD)
+# ggplot2 is used by plotSolutionHeatmap() (solution heatmap rendering)
 library(parallel)
+library(ggplot2)
 
-checkMyIndexVersion <- "1.0.4"
+checkMyIndexVersion <- "2.0.0"
 
 # minimum number of combinations of indexes from which the 2-workers parallel
 # cluster used by generateListOfIndexesCombinations() is worth it: measured
@@ -624,8 +626,9 @@ checkProposedSolution2 <- function(solution, chemistry){
 
 plotSolutionHeatmap <- function(solution){
   # nothing to plot before the first search (also avoids an error on the
-  # press-transition race where the old plot element is still in the DOM)
-  if (is.null(solution)) return(invisible())
+  # press-transition race where the old plot element is still in the DOM);
+  # an empty data.frame would fail later (max of an empty vector, fortify)
+  if (is.null(solution) || nrow(solution) == 0) return(invisible())
   if ("id1" %in% names(solution)){
     # dual indexing, need to format the solution data.frame as for single-indexing
     solution <- data.frame(sample=solution$sample, pool=solution$pool,
@@ -634,35 +637,87 @@ plotSolutionHeatmap <- function(solution){
                            color=paste(solution$color1, solution$color2),
                            stringsAsFactors = FALSE)
   }
-  splitsol <- split(solution, solution$pool)
-  # build a matrix containing the index bases and NAs to separate the pools/lanes
-  seqmat <- lapply(splitsol, function(splitsol.pool) do.call("rbind", strsplit(splitsol.pool$sequence, "")))
-  seqmat <- do.call("rbind", lapply(seqmat, function(seqmat.pool) rbind(seqmat.pool, rep(NA, ncol(seqmat.pool)))))
-  seqmat <- seqmat[-nrow(seqmat),]
-  # build a matrix containing the colors and NAs to separate the pools/lanes
-  seqcol <- lapply(splitsol, function(splitsol.pool) do.call("rbind", strsplit(splitsol.pool$color, "")))
-  seqcol <- do.call("rbind", lapply(seqcol, function(seqcol.pool) rbind(seqcol.pool, rep(NA, ncol(seqcol.pool)))))
-  seqcol <- seqcol[-nrow(seqcol),]
-  # plot
-  par(mar=c(2, 6, 1, 6) + 0.1, xpd=TRUE, xaxs="i", yaxs="i")
-  plot.new()
-  plot.window(xlim=c(-1.5, ncol(seqmat)+1.5), ylim=c(-2, nrow(seqmat)))
-  # plot all the cells at once (rect and text accept vectorized arguments)
-  # note: the draw order below matches the legacy per-cell loop (rows outer,
-  # columns inner) so that the rendered output stays byte-for-byte identical
-  # (antialiased corners composite differently with another draw order)
-  color.map <- c("R"="orangered", "G"="darkseagreen4", "-"="white", "O"="orange", " "="white")
-  cell.colors <- unname(color.map[as.vector(t(seqcol))])
-  cell.colors[is.na(cell.colors)] <- "white" # pool separator cells
-  cells <- expand.grid(j=1:ncol(seqmat), i=1:nrow(seqmat))
-  rect(xleft=cells$j-1, ybottom=nrow(seqmat)-(cells$i-1), xright=cells$j, ytop=nrow(seqmat)-cells$i,
-       col=cell.colors, border=cell.colors)
-  text(x=cells$j-0.5, y=nrow(seqmat)-(cells$i-0.5), labels=as.vector(t(seqmat)))
-  # extract and print sample ids
-  tmp <- unlist(lapply(splitsol, function(sol) c(sol$sample, NA)))
-  text(x=-0.25, y=nrow(seqmat):1 - 0.5, labels=tmp[-length(tmp)], pos=2)
-  text(x=-1.5, y=nrow(seqmat)/2, labels="Sample", srt=90)
-  # extract and print index ids
-  tmp <- unlist(lapply(splitsol, function(sol) c(sol$id, NA)))
-  text(x=ncol(seqmat)+0.25, y=nrow(seqmat):1 - 0.5, labels=tmp[-length(tmp)], pos=4)
+  # long format: one row per base cell
+  long <- do.call("rbind", lapply(seq_len(nrow(solution)), function(i){
+    data.frame(pool=solution$pool[i], sample=solution$sample[i], id=solution$id[i],
+               position=seq_len(nchar(solution$sequence[i])),
+               base=strsplit(solution$sequence[i], "")[[1]],
+               col=strsplit(solution$color[i], "")[[1]],
+               stringsAsFactors=FALSE)
+  }))
+  L <- max(long$position)
+  # y per CELL (long$sample), not per solution row: a data.frame recycling
+  # would silently scatter each index's bases across rows (staircase effect)
+  long$y <- factor(long$sample, levels=rev(unique(solution$sample)))
+  long$pool.lab <- factor(paste("Pool", long$pool), levels=paste("Pool", sort(unique(long$pool))))
+  # palette: R/G/O encode the Illumina channel of each base (see addColors);
+  # R is a true red (no longer leaning orange, so R and O stay distinct in
+  # chemistries 1-2 where both appear) and G a pure green, punchier against
+  # the white and grey cells; black bold text keeps 4.2:1+ contrast on every
+  # fill (white would drop to 1.98:1 on orange)
+  fill.values <- c("R"="#D62828", "G"="#228B22", "-"="white", "O"="#FFA500", " "="grey92")
+  # room for the index ids after the last tile (user feedback: the pool
+  # column must not crowd the ids). When a graphics device is open (renderPlot
+  # evaluates the expression inside its png device), the reserve is measured
+  # there: the real width of the longest id at its drawn size and the real
+  # panel width (device width minus the fixed gtable columns), so the gap
+  # between the ids and the pool strip keeps its 12 CSS px target (the
+  # rendered ink gap measures ~10-11 px: glyph extents run slightly wider
+  # than the strwidth advance) whatever the device size or resolution.
+  # Without a device (CLI, structural checks) keep the previous
+  # calibration: ~5.6 px per character at text size 3.0 on a 900 px / 72
+  # dpi device.
+  heat.plot <- function(e) {
+    ggplot(long, aes(x=position, y=y, fill=col)) +
+      geom_tile(width=1, height=1, color="grey78", linewidth=0.25) +
+      geom_text(aes(label=base), size=3.6, color="black", fontface="bold") +
+      geom_text(data=long[long$position == 1, ],
+                aes(x=L + 0.6, y=y, label=id), hjust=0, size=3.0,
+                color="black", inherit.aes=FALSE) +
+      facet_grid(rows=vars(pool.lab), scales="free_y") +
+      scale_fill_manual(values=fill.values, guide="none") +
+      scale_x_continuous(breaks=NULL,
+                         expand=expansion(mult=c(0.005, 0), add=c(0, e))) +
+      labs(y="Sample", x=NULL) +
+      coord_cartesian(clip="off") +
+      theme_void() +
+      theme(axis.text.y=element_text(color="black", size=9),
+            axis.title.y=element_text(angle=90, size=10, margin=margin(r=2)),
+            strip.background=element_rect(fill="grey90", color=NA),
+            strip.text.y=element_text(angle=0, size=9, face="bold",
+                                      margin=margin(l=8, r=8)),
+            panel.spacing.y=unit(7, "pt"),
+            plot.margin=margin(4, 6, 4, 4))
+  }
+  expand.add <- max((max(nchar(solution$id)) * 5.6 + 32) * L / 800, 0.15)
+  if (dev.cur() > 1){
+    # the ids (x = L+0.6) extend the data range, so the x scale runs from
+    # 0.5 - 0.005*(L+0.1) to L+0.6+e: the anchor sits S units right of the
+    # lower limit and ends the scale with the gap, e = S*(id+gap)/(P-id-gap)
+    measured <- tryCatch({
+      dpi <- dev.size("px")[1] / dev.size("in")[1]
+      gap.px <- 9.6 * dpi / 72             # target 12 CSS px at 90 dpi (ink ~10-11)
+      worst <- solution$id[which.max(nchar(solution$id))]
+      # measure at the drawn size: cex = 3 mm * 2.845276 (ggplot2's .pt) /
+      # par("ps") gives the geom_text size in pt; a par("ps") measurement
+      # rescaled linearly drifts by 2-5% with the resolution (up to ~5% at
+      # the app's 90 dpi — enough to erase the gap on long ids)
+      id.px <- strwidth(worst, units="inches", cex=3 * 2.845276 / par("ps")) * dpi
+      # panel width: the single null (flexible) gtable column, everything
+      # else is fixed furniture that does not depend on the expansion
+      g <- ggplotGrob(heat.plot(expand.add))
+      wtype <- grid::unitType(g$widths)
+      abs.in <- sum(vapply(seq_along(g$widths), function(i)
+        if (wtype[i] == "null") 0
+        else grid::convertWidth(g$widths[i], "inches", valueOnly=TRUE), 0))
+      panel.px <- dev.size("px")[1] - abs.in * dpi
+      # never squeeze a tile below ~12 CSS px (pathological ids): cap the
+      # reserved width and let the text overlap the strip instead
+      id.px <- min(id.px, panel.px - gap.px - 9.6 * L * dpi / 72)
+      S <- 1.005 * (L + 0.1)
+      max(S * (id.px + gap.px) / (panel.px - id.px - gap.px), 0.15)
+    }, error=function(e) NULL)
+    if (!is.null(measured)) expand.add <- measured
+  }
+  heat.plot(expand.add)
 }

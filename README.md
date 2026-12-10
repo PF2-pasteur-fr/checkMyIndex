@@ -58,6 +58,10 @@ Here is the list of the R packages needed to run *checkMyIndex*:
 
 * *DT* to render the tables of the interface
 
+* *ggplot2* to render the solution heatmap
+
+* *bslib* to theme the interface with Bootstrap 5
+
 * *optparse* to interpret the input parameters when using the Rscript command line
 
 * *parallel* to speed up the calculations

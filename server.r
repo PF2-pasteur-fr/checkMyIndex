@@ -19,11 +19,15 @@ function(input, output, session) {
     updateTabsetPanel(session, "mainPanel", selected = "inputIndexes")
     shinyjs::hide("proposedSolution")
     shinyjs::hide("visualization")
+    shinyjs::show("resultsPlaceholderDesign")
+    shinyjs::show("resultsPlaceholderViz")
   })
   # hide solution and heatmap when changing one of these parameters
   observeEvent(c(input$nbSamples, input$multiplexingRate, input$chemistry), ignoreInit=TRUE, {
     shinyjs::hide("proposedSolution")
     shinyjs::hide("visualization")
+    shinyjs::show("resultsPlaceholderDesign")
+    shinyjs::show("resultsPlaceholderViz")
   })
   # piece of code to fix the input file reset problem (trick: pass it into a reactive value)
   # solution holds the computed solution (NULL until a search succeeds) and
@@ -85,6 +89,8 @@ function(input, output, session) {
     rv$solution.error <- NULL
     shinyjs::hide("proposedSolution")
     shinyjs::hide("visualization")
+    shinyjs::show("resultsPlaceholderDesign")
+    shinyjs::show("resultsPlaceholderViz")
     if (is.null(input$multiplexingRate) || (is.null(fileInput()) && is.null(fileInput2()) && testData()=="none")){
       # nothing to search yet: the panels will show the generic message
     } else{
@@ -136,6 +142,8 @@ function(input, output, session) {
     }
     shinyjs::show("proposedSolution")
     shinyjs::show("visualization")
+    shinyjs::hide("resultsPlaceholderDesign")
+    shinyjs::hide("resultsPlaceholderViz")
     updateTabsetPanel(session, "mainPanel", selected = "proposedSolution")
   })
   
@@ -151,15 +159,87 @@ function(input, output, session) {
     index$score <- minMismatchScores(index$sequence)
     return(index)
   })
+  # feedback chips under the uploaded files: file name and number of indexes
+  # (only for user uploads: with the bundled test data the file inputs are
+  # hidden and the chips are hidden with them)
+  output$uploadChip <- renderUI({
+    if (testData() != "none") return(NULL)
+    index <- tryCatch(inputIndex(), error=function(e) NULL)
+    fi <- fileInput()
+    if (is.null(index) || is.null(fi)) return(NULL)
+    div(class="upload-chip", HTML("&#10003;"), fi$name,
+        sprintf("- %d indexes loaded", nrow(index)))
+  })
+  output$uploadChip2 <- renderUI({
+    if (testData() != "none") return(NULL)
+    index2 <- tryCatch(inputIndex2(), error=function(e) NULL)
+    fi2 <- fileInput2()
+    if (is.null(index2) || is.null(fi2)) return(NULL)
+    div(class="upload-chip", HTML("&#10003;"), fi2$name,
+        sprintf("- %d indexes loaded", nrow(index2)))
+  })
   output$indexUploaded <- reactive({!is.null(inputIndex())})
   outputOptions(output, "indexUploaded", suspendWhenHidden=FALSE)
-  # common options of the three DT tables (i7, i5 and pairing)
-  INDEX_DT_OPTIONS <- list(paging=FALSE, searching=FALSE, info=FALSE)
+  # colored chips for the color column(s) of the DT tables: the plain R/G/O
+  # letters are kept and a final "colors" column with HTML chips is appended
+  # (i7 + i5 combined for dual indexing). Only the chips column carries HTML:
+  # every other cell is escaped manually, so escape=FALSE stays safe. The
+  # downloaded table keeps the raw solution untouched.
+  chip.html <- function(letter){
+    if (length(letter) != 1 || is.na(letter) || nchar(letter) != 1) return("")
+    col <- switch(letter, "R"="#D62828", "G"="#228B22", "O"="#FFA500",
+                  "-"="#ffffff", " "="grey92", "#6c757d")
+    title <- switch(letter, "-"="no color", " "="no color",
+                    htmltools::htmlEscape(letter, attribute=TRUE))
+    sprintf('<span class="color-chip" style="background:%s" title="%s"></span>', col, title)
+  }
+  chip.seq <- function(x){
+    vapply(strsplit(as.character(x), "", fixed=TRUE),
+           function(s) paste(vapply(s, chip.html, character(1)), collapse=""),
+           character(1), USE.NAMES=FALSE)
+  }
+  chipDisplay <- function(df){
+    if (is.null(df)) return(NULL)
+    disp <- df
+    chr.cols <- vapply(disp, is.character, logical(1))
+    disp[chr.cols] <- lapply(disp[chr.cols], function(x) htmltools::htmlEscape(as.character(x)))
+    if ("color" %in% names(df)){
+      disp$colors <- chip.seq(df$color)
+    } else if (all(c("color1", "color2") %in% names(df))){
+      disp$colors <- paste(chip.seq(df$color1), chip.seq(df$color2))
+    }
+    disp
+  }
+  # options of the four DT tables (i7, i5, pairing and solution): 10 rows per
+  # page by default with a 10/20/30/All selector, page numbers with an
+  # ellipsis (pagingType simple_numbers: the last page is always one click
+  # away) and the "Showing 1 to 10 of N entries" info line. The options depend
+  # on the data so the empty states keep their chrome-free look: they are
+  # built in DT::datatable() inside each render expression (the options=
+  # argument of renderDataTable is evaluated once at startup, not at each
+  # render)
+  paged_dt_options <- function(df){
+    page_len <- 10
+    if (is.null(df) || nrow(df) == 0)
+      return(list(paging=FALSE, searching=FALSE, info=FALSE))
+    list(paging=TRUE, pageLength=page_len, pagingType="simple_numbers",
+         # three page-number buttons plus the ellipsis and the last page: the
+         # default window of seven numbers is too wide for the narrow cards
+         # (user feedback); numbers_length is read at each draw, so it is set
+         # by a callback that runs just before the draw that renders the
+         # pagination
+         preDrawCallback=DT::JS(
+           "function() { $.fn.dataTable.ext.pager.numbers_length = 5; }"),
+         lengthMenu=list(c(page_len, 20, 30, -1),
+                         c(as.character(page_len), "20", "30", "All")),
+         searching=FALSE, info=TRUE)
+  }
   output$inputIndex <- DT::renderDataTable({
     # on a malformed upload, the cause is displayed by textIndex above: render
     # an empty table instead of a raw red error box
-    tryCatch({inputIndex()}, error = function(e) NULL)
-    }, options=INDEX_DT_OPTIONS, rownames=FALSE)
+    df <- chipDisplay(tryCatch(inputIndex(), error = function(e) NULL))
+    DT::datatable(df, options=paged_dt_options(df), rownames=FALSE, escape=FALSE)
+  })
   output$textIndex <- renderText({tryCatch(
     indexTableCaption(inputIndex(), "1 (i7)",
                       "No index file loaded yet, use the left panel to select an input file."),
@@ -189,8 +269,9 @@ function(input, output, session) {
   output$inputIndex2 <- DT::renderDataTable({
     # on a malformed upload, the cause is displayed by textIndex2 above: render
     # an empty table instead of a raw red error box
-    tryCatch({inputIndex2()}, error = function(e) NULL)
-    }, options=INDEX_DT_OPTIONS, rownames=FALSE)
+    df <- chipDisplay(tryCatch(inputIndex2(), error = function(e) NULL))
+    DT::datatable(df, options=paged_dt_options(df), rownames=FALSE, escape=FALSE)
+  })
   output$textIndex2 <- renderText({tryCatch(
     indexTableCaption(inputIndex2(), "2 (i5)", ""),
   error = function(e) paste("Problem with the input indexes:", conditionMessage(e)))})
@@ -215,7 +296,7 @@ function(input, output, session) {
   output$pairingTable <- DT::renderDataTable({
     # on a malformed upload, the cause is displayed once by textIndex or
     # textIndex2 above: render an empty table instead of a raw red error box
-    tryCatch({
+    df <- tryCatch({
       index <- inputIndex()
       index2 <- inputIndex2()
       if (is.null(index) || is.null(index2) || !isTRUE(input$i7i5pairing)){
@@ -226,7 +307,8 @@ function(input, output, session) {
         out
       }
     }, error = function(e) NULL)
-  }, options=INDEX_DT_OPTIONS, rownames=FALSE)
+    DT::datatable(df, options=paged_dt_options(df), rownames=FALSE)
+  })
   
   # propose both the possible nb samples and multiplexing rates according to the input list of indexes
   output$nbSamples <- renderUI({
@@ -248,7 +330,12 @@ function(input, output, session) {
           nbSamples <- nr*nr2
         }
       }
-      numericInput("nbSamples", label="Total number of samples in the experiment", value=nbSamples, min=2, step=1)
+      tagList(
+        # helper text as a hover tooltip on the widget (user feedback:
+        # save vertical space; same pattern as the static ui.r inputs)
+        bslib::tooltip(numericInput("nbSamples", label="Total number of samples", value=nbSamples, min=2, step=1),
+                       "Can be greater than the number of available indexes.")
+      )
     }
   })
   output$multiplexingRate <- renderUI({
@@ -270,8 +357,11 @@ function(input, output, session) {
         nr2 <- ifelse(input$chemistry == "2", nrow(index2[substr(index2$sequence, 1, 2) != "GG",]), nrow(index2))
       }
       choices <- choices[choices <= nr*nr2]
-      selectInput("multiplexingRate", label="Multiplexing rate (i.e. # of samples per pool)", 
-                  choices=choices, selected=ifelse(input$chemistry == "2", choices[length(choices)], choices[2]))
+      tagList(
+        bslib::tooltip(selectInput("multiplexingRate", label="Multiplexing rate (samples per pool/lane)",
+                                   choices=choices, selected=ifelse(input$chemistry == "2", choices[length(choices)], choices[2])),
+                       "Only divisors of the total are proposed.")
+      )
     }
   })
   
@@ -333,8 +423,9 @@ function(input, output, session) {
   # search (or while a search is running), the solution otherwise
   displaySolution <- reactive({ rv$solution })
   output$solution <- DT::renderDataTable({
-    displaySolution()
-  }, options=INDEX_DT_OPTIONS, rownames=FALSE)
+    df <- chipDisplay(displaySolution())
+    DT::datatable(df, options=paged_dt_options(df), rownames=FALSE, escape=FALSE)
+  })
   
   # text describing the heatmap: normal text, or the same formatted warning
   # message when the last search failed
@@ -356,7 +447,9 @@ function(input, output, session) {
   output$heatmapindex <- renderPlot({plotSolutionHeatmap(displaySolution())}, res=90)
   output$heatmapindex2 <- renderUI({
     if (!is.null(displaySolution())){
-      plotOutput("heatmapindex", width=900, height=220+20*as.numeric(input$nbSamples))
+      # 80% of the original size (user feedback: the plot was too big);
+      # the plot is centered and capped to the panel width by styles.css
+      plotOutput("heatmapindex", width=720, height=180+16*as.numeric(input$nbSamples))
     }
   })
   
