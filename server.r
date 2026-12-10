@@ -1,5 +1,10 @@
 library(shiny)
 
+# ggplot2 is used by plotSolutionHeatmap() (defined in global.r, rendered
+# from this file): loaded once at the application launch, so the Rscript
+# command line, which never renders the heatmap, does not require it
+library(ggplot2)
+
 options(shiny.sanitize.errors = FALSE,   # to display informative error messages
         shiny.maxRequestSize = 5*1024^2) # limit size for the input file to upload (5Mo here)
 

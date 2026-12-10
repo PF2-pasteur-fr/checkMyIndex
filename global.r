@@ -3,9 +3,10 @@ options(bitmapType="cairo")
 
 # this file contains the functions used in both the "checkMyIndex" script and shiny application
 # parallel is used by generateListOfIndexesCombinations() (see NB_COMBINATIONS_PARALLEL_THRESHOLD)
-# ggplot2 is used by plotSolutionHeatmap() (solution heatmap rendering)
+# ggplot2 is used by plotSolutionHeatmap() (solution heatmap rendering): the
+# package is loaded by the shiny frontends only (see server.r), so the
+# Rscript command line, which never renders the heatmap, does not require it
 library(parallel)
-library(ggplot2)
 
 checkMyIndexVersion <- "2.0.0"
 
@@ -180,7 +181,10 @@ indexTableCaption <- function(index, kind, emptyMessage){
 areColorsCompatible <- function(colors, chemistry){
   # return TRUE if the given color strings are compatible (i.e. can be used
   # within the same pool/lane): core of areIndexesCompatible, called directly
-  # by the index-matrix search (B2) with the colors of one combination
+  # by the index-matrix search (B2) with the colors of one combination.
+  # Self-contained (base calls only): the function is passed as an argument
+  # to the PSOCK workers of the parallel filtering, which serialize closures
+  # but not the .GlobalEnv bindings they refer to
   n <- length(colors)
   if (n==1) return(TRUE)
   matColors <- do.call("rbind", strsplit(colors, ""))
@@ -258,12 +262,18 @@ generateListOfIndexesCombinations <- function(index, nbSamplesPerLane, completeL
       # no cluster was created
       on.exit(stopCluster(cl))
       chunk.size <- ceiling(ncol(possibleCombinations)/2)
+      # areColorsCompatible travels as an argument: a PSOCK worker resolves
+      # names in its own (empty) .GlobalEnv, so a free reference to the
+      # function would not be found in the Rscript command line and in the
+      # shiny app, which both define the global.r functions in .GlobalEnv.
+      # Passing the closure as an argument serializes it to the workers, and
+      # the function is self-contained (base calls only), so it survives
       unlist(parLapply(cl=cl,
                        X=list(possibleCombinations[, 1:chunk.size, drop=FALSE],
                               possibleCombinations[, (chunk.size+1):ncol(possibleCombinations), drop=FALSE]),
-                       fun=function(chunk, colors, chemistry){
-                         vapply(seq_len(ncol(chunk)), function(j) areColorsCompatible(colors[chunk[, j]], chemistry), logical(1))
-                       }, colors=index$color, chemistry=chemistry),
+                       fun=function(chunk, colors, chemistry, compatible.fn){
+                         vapply(seq_len(ncol(chunk)), function(j) compatible.fn(colors[chunk[, j]], chemistry), logical(1))
+                       }, colors=index$color, chemistry=chemistry, compatible.fn=areColorsCompatible),
           use.names=FALSE)
     }
     possibleCombinations <- possibleCombinations[, compatible, drop=FALSE]
