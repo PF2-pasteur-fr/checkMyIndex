@@ -130,7 +130,7 @@ source(path.global.r)
 if (opt$version){cat("checkMyIndex version:", checkMyIndexVersion, "\n"); quit(save="no")}
 
 # check presence of the mandatory arguments
-if (is.null(opt$inputFile) | is.null(opt$nbSamples) | is.null(opt$multiplexingRate) | is.null(opt$chemistry)){
+if (is.null(opt$inputFile) || is.null(opt$nbSamples) || is.null(opt$multiplexingRate) || is.null(opt$chemistry)){
   stop("\nAll the mandatory arguments have not been provided. Run 'Rscript checkMyIndex.r --help' for more details.")
 }
 
@@ -146,10 +146,17 @@ completeLane <- as.logical(opt$completeLane)
 selectCompIndexes <- as.logical(opt$selectCompIndexes)
 nbMaxTrials <- as.numeric(opt$nbMaxTrials)
 
-nbLanes <- nbSamples/multiplexingRate
+# some basic checkings on the parameters (before reading the index files)
+if (! (chemistry %in% c("1", "2", "4"))) stop("\nChemistry must be equal to 1 (iSeq 100), 2 (NovaSeq, NextSeq & MiniSeq) or 4 (HiSeq & MiSeq).")
+if (nbSamples %% 1 != 0 || nbSamples <= 1) stop("\nNumber of samples must be an integer greater than 1.")
+if (! (unicityConstraint %in% c("none", "lane", "index"))) stop("\nUnicity constraint must be equal to 'none', 'lane' or 'index'.")
+if (! (completeLane %in% c(TRUE, FALSE))) stop("\ncomplete parameter must be TRUE or FALSE.")
+if (! (selectCompIndexes %in% c(TRUE, FALSE))) stop("\nselectCompIndexes parameter must be TRUE or FALSE.")
+if (is.na(nbMaxTrials) || nbMaxTrials <= 0) stop("\nNumber of trials must be an integer greater than 0.")
+if (! (i7i5pairing %in% c(TRUE, FALSE))) stop("\nudi parameter must be TRUE or FALSE.")
+
 if (file.exists(inputFile)){
-  index <- readIndexesFile(inputFile)
-  index <- addColors(index, chemistry)
+  index <- loadIndexFile(inputFile, chemistry)
   nr <- nrow(index)
 } else{
   stop("\n", inputFile, " does not exist.")
@@ -158,8 +165,7 @@ if (file.exists(inputFile)){
 # dual-indexing
 if (!is.null(inputFile2)){
   if (file.exists(inputFile2)){
-    index2 <- readIndexesFile(inputFile2)
-    index2 <- addColors(index2, chemistry)
+    index2 <- loadIndexFile(inputFile2, chemistry)
     nr2 <- nrow(index2)
   } else{
     stop("\n", inputFile2, " does not exist.")
@@ -172,17 +178,11 @@ if (!is.null(inputFile2)){
   index2 <- NULL
 }
 
-# some basic checkings
-if (!I(chemistry %in% c("1", "2", "4"))) stop("\nChemistry must be equal to 1 (iSeq 100), 2 (NovaSeq, NextSeq & MiniSeq) or 4 (HiSeq & MiSeq).")
-if (nbSamples %% 1 != 0 || nbSamples <= 1) stop("\nNumber of samples must be an integer greater than 1.")
+# some basic checkings requiring the input indexes
 if (nbSamples %% multiplexingRate != 0) stop("\nNumber of samples must be a multiple of the multiplexing rate.")
+nbLanes <- nbSamples/multiplexingRate
 if (multiplexingRate > nr*nr2) stop("\nMultiplexing rate can't be higher than the number of input indexes.")
-if (!I(unicityConstraint %in% c("none", "lane", "index"))) stop("\nUnicity constraint must be equal to 'none', 'lane' or 'index'.")
-if (!I(completeLane %in% c(TRUE, FALSE))) stop("\ncomplete parameter must be TRUE or FALSE.")
-if (!I(selectCompIndexes %in% c(TRUE, FALSE))) stop("\nselectCompIndexes parameter must be TRUE or FALSE.")
-if (is.na(nbMaxTrials) || nbMaxTrials <= 0) stop("\nNumber of trials must be an integer greater than 1.")
-if (!I(i7i5pairing %in% c(TRUE, FALSE))) stop("\nudi parameter must be TRUE or FALSE.")
-if (i7i5pairing & nrow(index) != nrow(index2)) stop("\nCant't use --udi option with different number of i7 and i5 indexes")
+if (i7i5pairing && (is.null(index2) || nrow(index) != nrow(index2))) stop("\n--udi option requires two index files with the same number of indexes")
 
 cat("--------------- Parameters ---------------\n")
 cat("Input file i7 (indexes 1): ", inputFile, " (", nrow(index), " indexes)\n", sep="")
@@ -218,16 +218,12 @@ if (is.null(index2)){
   # dual-indexing
   if (i7i5pairing){
     # come back to a kind of single-indexing
-    if (chemistry == "2"){
-      mask <- which(substr(index$sequence, 1, 2) == "GG" | substr(index2$sequence, 1, 2) == "GG")
-      if (length(mask) > 0){
-        index <- index[-mask,]
-        index2 <- index2[-mask,]
-      }
-    }
+    gg <- removeGGPairedIndexes(index, index2, chemistry)
+    index <- gg$index
+    index2 <- gg$index2
     names(index2) <- paste0(names(index2), "2")
     index <- cbind(index, index2)
-    if (multiplexingRate > nrow(index)) stop("\nMutliplexing rate can't be higher than ", nrow(index), " with these parameters.")
+    if (multiplexingRate > nrow(index)) stop("\nMultiplexing rate can't be higher than ", nrow(index), " with these parameters.")
     indexesList <- generateListOfIndexesCombinations(index = index,
                                                      nbSamplesPerLane = multiplexingRate,
                                                      completeLane = completeLane,

@@ -26,9 +26,9 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
                       
                       # parameters
                       selectizeInput("chemistry", label="Illumina chemistry", 
-                                     choices=c("Four-channels (HiSeq & MiSeq)" = 4, 
-                                               "Two-channels (NovaSeq, NextSeq & MiniSeq)" = 2,
-                                               "One-channel (iSeq 100)" = 1)),
+                                     choices=c("Four-channels (HiSeq & MiSeq)" = "4", 
+                                               "Two-channels (NovaSeq, NextSeq & MiniSeq)" = "2",
+                                               "One-channel (iSeq 100)" = "1")),
                       conditionalPanel(condition="output.i7i5sameLength", {uiOutput("i7i5pairing")}),
                       conditionalPanel(condition="output.indexUploaded", {uiOutput("nbSamples")}),
                       conditionalPanel(condition="output.indexUploaded", {uiOutput("multiplexingRate")}),
@@ -64,9 +64,9 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
                                  value="proposedSolution",
                                  shinyjs::hidden(div(
                                    id="proposedSolution",
-                                   p(textOutput("textDescribingSolution")),
+                                   uiOutput("textDescribingSolution"),
                                    DT::dataTableOutput("solution"),
-                                   br(""),
+                                   br(),
                                    uiOutput("downloadButton")
                                  ))
                                  ),
@@ -75,7 +75,7 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
                         tabPanel("Visualization of the design",
                                  shinyjs::hidden(div(
                                    id="visualization",
-                                   p(textOutput("textDescribingHeatmap")),
+                                   uiOutput("textDescribingHeatmap"),
                                    uiOutput("heatmapindex2")
                                  ))
                                  ),
@@ -86,11 +86,11 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
                                  h3("Input indexes file(s)"),
                                  p("The user must provide its available indexes as two-column tab-delimited text file(s) without header: index ids are in the first column
                                    and corresponding sequences in the second. An example of such a file is available into the GitHub repository and also ", 
-                                   a("here", href="inputIndexesExample.txt", target="blank", download="inputIndexesExample.txt")," to test the application.
+                                   a("here", href="inputIndexesExample.txt", target="_blank", download="inputIndexesExample.txt")," to test the application.
                                    Note that for dual-indexing sequencing experiments the first file corresponds to indexes 1 (i7) and the second file to indexes 2 (i5).
                                    Example files for dual-indexing are available ",
-                                   a("here", href="index24-i7.txt", target="blank", download="index24-i7.txt"), " (index 1) and ", 
-                                   a("here", href="index24-i5.txt", target="blank", download="index24-i5.txt"), " (index 2)."),
+                                   a("here", href="index24-i7.txt", target="_blank", download="index24-i7.txt"), " (index 1) and ", 
+                                   a("here", href="index24-i5.txt", target="_blank", download="index24-i5.txt"), " (index 2)."),
                                  
                                  h3("How the algorithm works"),
                                  p("There can be many combinations of indexes to check according to the number of input indexes and the multiplexing rate. Thus, testing for 
@@ -123,8 +123,8 @@ shinyUI(fluidPage(theme = "bootstrap.min.css", shinyjs::useShinyjs(),
 
                                  h3("About"),
                                  p("This application has been developed at the Biomics pole of the Institut Pasteur by Hugo Varet and an ", a("Application Note", href="https://doi.org/10.1093/bioinformatics/bty706"), 
-                                   "describing it has been published in 2018 in Bioinformatics. Feel free to send an e-mail to", a("hugo.varet@pasteur.fr"), "for any suggestion or bug report."),
-                                 p("Source code and instructions to run it locally are available the", a("GitHub", href="https://github.com/PF2-pasteur-fr/checkMyIndex"), "repository. 
+                                   "describing it has been published in 2018 in Bioinformatics. Feel free to send an e-mail to", a("hugo.varet@pasteur.fr", href="mailto:hugo.varet@pasteur.fr"), "for any suggestion or bug report."),
+                                 p("Source code and instructions to run it locally are available on the", a("GitHub", href="https://github.com/PF2-pasteur-fr/checkMyIndex"), "repository. 
                                    Please note that checkMyIndex is provided without any guarantees as to its accuracy."),
                                  
                                  h3("Version"),

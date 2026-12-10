@@ -54,6 +54,10 @@ Here is the list of the R packages needed to run *checkMyIndex*:
 
 * *shiny* and *shinyjs* to run the shiny application locally
 
+* *shinyalert* to display warnings as popups
+
+* *DT* to render the tables of the interface
+
 * *optparse* to interpret the input parameters when using the Rscript command line
 
 * *parallel* to speed up the calculations
