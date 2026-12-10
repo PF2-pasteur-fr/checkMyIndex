@@ -18,7 +18,7 @@ Click [here](https://checkmyindex.pasteur.fr/) to use the shiny interface of *ch
 
 ### Locally
 
-If both *shiny* and *shinyjs* R packages are already installed, one can use the application locally running the two following lines in R:
+If the required R packages (see the Requirements section) are already installed, one can use the application locally running the two following lines in R:
 
 `library(shiny)`
 
@@ -52,9 +52,23 @@ The help page of the script can be displayed running the following command:
 
 Here is the list of the R packages needed to run *checkMyIndex*:
 
+Packages needed for the shiny application:
+
 * *shiny* and *shinyjs* to run the shiny application locally
 
+* *shinyalert* to display warnings as popups
+
+* *DT* to render the tables of the interface
+
+* *ggplot2* to render the solution heatmap
+
+* *bslib* to theme the interface with Bootstrap 5
+
+Packages needed for the Rscript command line:
+
 * *optparse* to interpret the input parameters when using the Rscript command line
+
+Packages needed for both the shiny application and the command line:
 
 * *parallel* to speed up the calculations
 
@@ -69,6 +83,8 @@ Illumina has developed three types of chemistry: the four-channels for the HiSeq
 * Version 1.0.1: update of the user interface with *shinyjs*
 * Version 1.0.2: deal with the new Illumina unique dual-indexes (UDI)
 * Version 1.0.3: fix the shiny application which was unable to find a solution with single-indexing (missing "i7 and i5 pairing" checkbox read as NULL under shiny >= 1.15)
+* Version 1.0.4: robustness, performance and memory safety improvements from a full audit of the code (clearer diagnostics on input files and CLI parameters, faster searches on large index sets, guarded combination sizes)
+* Version 2.0.0: new interface with Bootstrap 5 (via *bslib*), hover tooltips on every help, paginated tables and a *ggplot2* solution heatmap with an adaptive identifier reserve
 
 ## About checkMyIndex
 

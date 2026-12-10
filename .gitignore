@@ -1,1 +1,3 @@
 *.Rhistory
+app_cache/
+Rplots.pdf
