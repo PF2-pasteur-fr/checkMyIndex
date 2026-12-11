@@ -3,12 +3,13 @@ options(bitmapType="cairo")
 
 # this file contains the functions used in both the "checkMyIndex" script and shiny application
 # parallel is used by generateListOfIndexesCombinations() (see NB_COMBINATIONS_PARALLEL_THRESHOLD)
-# ggplot2 is used by plotSolutionHeatmap() (solution heatmap rendering): the
-# package is loaded by the shiny frontends only (see server.r), so the
-# Rscript command line, which never renders the heatmap, does not require it
+# ggplot2 is used by plotSolutionHeatmap() (solution heatmap rendering): every call is
+# namespaced (ggplot2::), so the package loads lazily, at the first heatmap rendering, instead
+# of at every application start; the Rscript command line, which never renders the heatmap,
+# never loads it
 library(parallel)
 
-checkMyIndexVersion <- "2.0.0"
+checkMyIndexVersion <- "2.0.1"
 
 # minimum number of combinations of indexes from which the 2-workers parallel
 # cluster used by generateListOfIndexesCombinations() is worth it: measured
@@ -29,6 +30,9 @@ MAX_COMBINATIONS_HARD_STOP <- 1e9
 # indexes with m=6 passed the 1e9-combination hard stop and materialized
 # ~1 TB of per-combination data.frames
 MAX_COMBINATION_CELLS <- 25e6
+
+# each of these constants is the default value of the matching parameter of
+# generateListOfIndexesCombinations(), overridable per call (tests, benchmarks)
 
 readIndexesFile <- function(file, label=basename(file)){
   if (!file.exists(file)){
@@ -221,7 +225,11 @@ removeGGPairedIndexes <- function(index, index2, chemistry){
   return(list(index=index, index2=index2))
 }
 
-generateListOfIndexesCombinations <- function(index, nbSamplesPerLane, completeLane, selectCompIndexes, chemistry){
+generateListOfIndexesCombinations <- function(index, nbSamplesPerLane, completeLane, selectCompIndexes, chemistry,
+                                              parallelThreshold = NB_COMBINATIONS_PARALLEL_THRESHOLD,
+                                              maxCombinationsOptim = MAX_COMBINATIONS_OPTIM,
+                                              maxCombinationsHardStop = MAX_COMBINATIONS_HARD_STOP,
+                                              maxCombinationCells = MAX_COMBINATION_CELLS){
   # indexes starting with GG cannot be used with the two-channel chemistry:
   # they are excluded from the combinations, but the returned row indices
   # refer to the index data.frame AS RECEIVED (the search functions look the
@@ -230,12 +238,12 @@ generateListOfIndexesCombinations <- function(index, nbSamplesPerLane, completeL
   if (chemistry == "2") keep <- keep[substr(index$sequence, 1, 2) != "GG"]
   nbSamplesPerLane <- min(length(keep), nbSamplesPerLane)
   # optimize nbSamplesPerLane to generate a reduced number of combinations of indexes
-  while (!completeLane && choose(length(keep), nbSamplesPerLane) > MAX_COMBINATIONS_OPTIM && nbSamplesPerLane > 2) nbSamplesPerLane <- nbSamplesPerLane - 1
+  while (!completeLane && choose(length(keep), nbSamplesPerLane) > maxCombinationsOptim && nbSamplesPerLane > 2) nbSamplesPerLane <- nbSamplesPerLane - 1
   # stop if too many combinations to test
-  if (choose(length(keep), nbSamplesPerLane) > MAX_COMBINATIONS_HARD_STOP) stop("Too many candidate combinations of indexes to easily find a solution, please use different parameters.")
+  if (choose(length(keep), nbSamplesPerLane) > maxCombinationsHardStop) stop("Too many candidate combinations of indexes to easily find a solution, please use different parameters.")
   # memory budget: refuse to materialize combinations that would not fit in
   # memory; applies even when completeLane bypasses the reduction above
-  if (choose(length(keep), nbSamplesPerLane) * nbSamplesPerLane > MAX_COMBINATION_CELLS) stop("Too many candidate combinations of indexes to easily find a solution, please use different parameters.")
+  if (choose(length(keep), nbSamplesPerLane) * nbSamplesPerLane > maxCombinationCells) stop("Too many candidate combinations of indexes to easily find a solution, please use different parameters.")
   # combinations as ROW INDICES into index: an integer matrix of
   # nbSamplesPerLane x nbCombinations (~4 bytes per cell, against ~1.8 KB per
   # combination for the previous one-data.frame-per-combination
@@ -253,7 +261,7 @@ generateListOfIndexesCombinations <- function(index, nbSamplesPerLane, completeL
   # combn call, so the 2-workers cluster is only worth it for this filtering
   # step (it used to parallelize the data.frame construction as well)
   if (selectCompIndexes){
-    compatible <- if (ncol(possibleCombinations) <= NB_COMBINATIONS_PARALLEL_THRESHOLD){
+    compatible <- if (ncol(possibleCombinations) <= parallelThreshold){
       vapply(seq_len(ncol(possibleCombinations)),
              function(j) areColorsCompatible(index$color[possibleCombinations[, j]], chemistry), logical(1))
     } else{
@@ -678,26 +686,26 @@ plotSolutionHeatmap <- function(solution){
   # calibration: ~5.6 px per character at text size 3.0 on a 900 px / 72
   # dpi device.
   heat.plot <- function(e) {
-    ggplot(long, aes(x=position, y=y, fill=col)) +
-      geom_tile(width=1, height=1, color="grey78", linewidth=0.25) +
-      geom_text(aes(label=base), size=3.6, color="black", fontface="bold") +
-      geom_text(data=long[long$position == 1, ],
-                aes(x=L + 0.6, y=y, label=id), hjust=0, size=3.0,
-                color="black", inherit.aes=FALSE) +
-      facet_grid(rows=vars(pool.lab), scales="free_y") +
-      scale_fill_manual(values=fill.values, guide="none") +
-      scale_x_continuous(breaks=NULL,
-                         expand=expansion(mult=c(0.005, 0), add=c(0, e))) +
-      labs(y="Sample", x=NULL) +
-      coord_cartesian(clip="off") +
-      theme_void() +
-      theme(axis.text.y=element_text(color="black", size=9),
-            axis.title.y=element_text(angle=90, size=10, margin=margin(r=2)),
-            strip.background=element_rect(fill="grey90", color=NA),
-            strip.text.y=element_text(angle=0, size=9, face="bold",
-                                      margin=margin(l=8, r=8)),
-            panel.spacing.y=unit(7, "pt"),
-            plot.margin=margin(4, 6, 4, 4))
+    ggplot2::ggplot(long, ggplot2::aes(x=position, y=y, fill=col)) +
+      ggplot2::geom_tile(width=1, height=1, color="grey78", linewidth=0.25) +
+      ggplot2::geom_text(ggplot2::aes(label=base), size=3.6, color="black", fontface="bold") +
+      ggplot2::geom_text(data=long[long$position == 1, ],
+                         ggplot2::aes(x=L + 0.6, y=y, label=id), hjust=0, size=3.0,
+                         color="black", inherit.aes=FALSE) +
+      ggplot2::facet_grid(rows=ggplot2::vars(pool.lab), scales="free_y") +
+      ggplot2::scale_fill_manual(values=fill.values, guide="none") +
+      ggplot2::scale_x_continuous(breaks=NULL,
+                                  expand=ggplot2::expansion(mult=c(0.005, 0), add=c(0, e))) +
+      ggplot2::labs(y="Sample", x=NULL) +
+      ggplot2::coord_cartesian(clip="off") +
+      ggplot2::theme_void() +
+      ggplot2::theme(axis.text.y=ggplot2::element_text(color="black", size=9),
+            axis.title.y=ggplot2::element_text(angle=90, size=10, margin=ggplot2::margin(r=2)),
+            strip.background=ggplot2::element_rect(fill="grey90", color=NA),
+            strip.text.y=ggplot2::element_text(angle=0, size=9, face="bold",
+                                               margin=ggplot2::margin(l=8, r=8)),
+            panel.spacing.y=grid::unit(7, "pt"),
+            plot.margin=ggplot2::margin(4, 6, 4, 4))
   }
   expand.add <- max((max(nchar(solution$id)) * 5.6 + 32) * L / 800, 0.15)
   if (dev.cur() > 1){
@@ -715,7 +723,7 @@ plotSolutionHeatmap <- function(solution){
       id.px <- strwidth(worst, units="inches", cex=3 * 2.845276 / par("ps")) * dpi
       # panel width: the single null (flexible) gtable column, everything
       # else is fixed furniture that does not depend on the expansion
-      g <- ggplotGrob(heat.plot(expand.add))
+      g <- ggplot2::ggplotGrob(heat.plot(expand.add))
       wtype <- grid::unitType(g$widths)
       abs.in <- sum(vapply(seq_along(g$widths), function(i)
         if (wtype[i] == "null") 0

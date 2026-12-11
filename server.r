@@ -1,15 +1,20 @@
 library(shiny)
 
-# ggplot2 is used by plotSolutionHeatmap() (defined in global.r, rendered
-# from this file): loaded once at the application launch, so the Rscript
-# command line, which never renders the heatmap, does not require it
-library(ggplot2)
-
 options(shiny.sanitize.errors = FALSE,   # to display informative error messages
         shiny.maxRequestSize = 5*1024^2) # limit size for the input file to upload (5Mo here)
 
 function(input, output, session) {
-  
+
+  # log each new user connection: shiny calls the server function once per
+  # session, i.e. on each page load or refresh (the code at the top level of
+  # this file or of ui.R would only run once per shiny-server worker, at the
+  # first session or first request). Output goes to stderr because it reaches
+  # the shiny-server logs (the Kubernetes pod logs) immediately, whereas
+  # stdout is buffered until the worker exits. The CLI (checkMyIndex.r) never
+  # runs this file.
+  cat("checkMyIndex run", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n",
+      file = stderr())
+
   # reset input parameters when pressing the reset button
   observeEvent(input$reset, {
     shinyjs::reset("allParameters")
