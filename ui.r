@@ -1,5 +1,4 @@
 library(shiny)
-library(shinyjs)
 
 # Bootstrap 5 theme (bslib): replaces the vendored bootstrap.min.css
 # (Bootstrap 3, 2016). Custom rules live in www/styles.css

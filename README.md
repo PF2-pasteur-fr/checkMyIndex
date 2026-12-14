@@ -85,6 +85,7 @@ Illumina has developed three types of chemistry: the four-channels for the HiSeq
 * Version 1.0.3: fix the shiny application which was unable to find a solution with single-indexing (missing "i7 and i5 pairing" checkbox read as NULL under shiny >= 1.15)
 * Version 1.0.4: robustness, performance and memory safety improvements from a full audit of the code (clearer diagnostics on input files and CLI parameters, faster searches on large index sets, guarded combination sizes)
 * Version 2.0.0: new interface with Bootstrap 5 (via *bslib*), hover tooltips on every help, paginated tables and a *ggplot2* solution heatmap with an adaptive identifier reserve
+* Version 2.0.1: faster application start-up (the *ggplot2* heatmap is now loaded lazily at its first rendering), the search tuning constants are overridable parameters of the combination generator, and one log line per user session for deployment observability
 
 ## About checkMyIndex
 
